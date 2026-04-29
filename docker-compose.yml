@@ -1,56 +1,99 @@
-version: '3.8'
-
 services:
   nginx:
     image: nginx:alpine
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
-      - "8080:80"  # NGINX слушает 80 внутри!
+      - "8082:80"
     depends_on:
-      graphql:
+      graphql-1:
         condition: service_healthy
+      graphql-2:
+        condition: service_healthy
+      graphql-3:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  graphql-1:
+    build: ./graphql-service
+    hostname: graphql-1
+    expose:
+      - "4000"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  graphql-2:
+    build: ./graphql-service
+    hostname: graphql-2
+    expose:
+      - "4000"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  graphql-3:
+    build: ./graphql-service
+    hostname: graphql-3
+    expose:
+      - "4000"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - app-network
 
   user-service:
     build: ./user-service
-    deploy:
-      replicas: 3
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - app-network
 
   object-service:
     build: ./object-service
-    deploy:
-      replicas: 1
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" ]
       interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
     networks:
       - app-network
 
   prometheus:
     image: prom/prometheus:latest
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
     ports:
       - "9090:9090"
+    depends_on:
+      - graphql-1
+      - graphql-2
+      - graphql-3
+      - user-service
+      - object-service
     networks:
       - app-network
 
@@ -63,20 +106,8 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=admin
     volumes:
       - grafana_data:/var/lib/grafana
-    networks:
-      - app-network
-
-  graphql:
-    build: ./graphql-service
-    expose:
-      - "4000"
-    deploy:
-      replicas: 3  # 3 инстанса для балансировки!
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+    depends_on:
+      - prometheus
     networks:
       - app-network
 
@@ -96,6 +127,7 @@ services:
 volumes:
   prometheus_data:
   grafana_data:
+
 
 networks:
   app-network:
